@@ -66,9 +66,8 @@ func baseRules() []scriptRule {
 		{match: "'describe'", out: `{"provider":{"canonical":"containerd"},"kind":"ssh-lease"}` + "\n"}, // 1
 		{match: "'providers'", out: "containerd\nlocal-container\nssh\n"},                               // 2
 		{match: "'inspect'", out: "[]\n"},                                                               // 3
-		{match: "'pull'", out: ""},                                                                      // 4
-		{match: "'info'", out: "Server Version: v2\n"},                                                  // 5
-		{match: "ip_tables_matches", out: "multiport-present\n"},                                        // 6
+		{match: "'info'", out: "Server Version: v2\n"},                                                  // 4
+		{match: "ip_tables_matches", out: "multiport-present\n"},                                        // 5
 	}
 }
 
@@ -99,7 +98,7 @@ func preflightInput() *params.CrabboxInput {
 		Provider: "containerd",
 		Containerd: map[string]any{
 			"runtime": "crun",
-			"image":   "ghcr.io/opencharly/pod-crabbox:2026.293.1655",
+			"image":   "localhost/pod-crabbox:check",
 		},
 	}
 }
@@ -111,7 +110,7 @@ func TestContainerdPreflightAllPresent(t *testing.T) {
 	if status != "pass" {
 		t.Fatalf("status = %q, want pass (%s)", status, msg)
 	}
-	for _, want := range []string{"containerd-preflight: ok", "namespace=default", "runtime=crun", "ghcr.io/opencharly/pod-crabbox:2026.293.1655"} {
+	for _, want := range []string{"containerd-preflight: ok", "namespace=default", "runtime=crun", "localhost/pod-crabbox:check"} {
 		if !strings.Contains(msg, want) {
 			t.Errorf("pass message %q does not name %q", msg, want)
 		}
@@ -139,8 +138,8 @@ func TestContainerdPreflightSkipsNameTheDependency(t *testing.T) {
 		{
 			name: "daemon unreachable",
 			mutate: func(r []scriptRule) []scriptRule {
-				r[5].exit = 1
-				r[5].err = "dial unix /run/containerd/containerd.sock: connect: no such file or directory"
+				r[4].exit = 1
+				r[4].err = "dial unix /run/containerd/containerd.sock: connect: no such file or directory"
 				return r
 			},
 			wantInMsg: []string{"not reachable", "/run/containerd/containerd.sock", "default"},
@@ -148,21 +147,10 @@ func TestContainerdPreflightSkipsNameTheDependency(t *testing.T) {
 		{
 			name: "kernel has no xt_multiport",
 			mutate: func(r []scriptRule) []scriptRule {
-				r[6].out = "multiport-missing\n"
+				r[5].out = "multiport-missing\n"
 				return r
 			},
 			wantInMsg: []string{"xt_multiport", "layer-containerd#5"},
-		},
-		{
-			name: "lease image unpublished",
-			mutate: func(r []scriptRule) []scriptRule {
-				r[3].exit = 1
-				r[3].err = "no such image"
-				r[4].exit = 1
-				r[4].err = "manifest unknown: ghcr.io/opencharly/pod-crabbox:2026.293.1655"
-				return r
-			},
-			wantInMsg: []string{"lease image ghcr.io/opencharly/pod-crabbox:2026.293.1655", "cannot be pulled", "manifest unknown"},
 		},
 	}
 	for _, c := range cases {
@@ -199,7 +187,7 @@ func TestContainerdPreflightDefectFails(t *testing.T) {
 // is the lease image, so the image probes are skipped and the pass says so.
 func TestContainerdPreflightNoImage(t *testing.T) {
 	rules := baseRules()
-	rules = append(rules[:3], rules[5:]...) // drop the image inspect/pull rules
+	rules = append(rules[:3], rules[4:]...) // drop the image inspect rule
 	in := preflightInput()
 	delete(in.Containerd, "image")
 	status, msg := invokePreflight(t, scriptedVenue(rules), in)
@@ -208,5 +196,56 @@ func TestContainerdPreflightNoImage(t *testing.T) {
 	}
 	if !strings.Contains(msg, "image=cli-default") {
 		t.Errorf("pass message %q does not report the CLI default image", msg)
+	}
+}
+
+// recordingVenue wraps scriptedVenue and records every script the preflight runs, so
+// a test can assert what the preflight never does.
+func recordingVenue(rules []scriptRule, seen *[]string) spec.CheckContext {
+	inner := scriptedVenue(rules)
+	return fakeCheckContext{exec: fakeExec{run: func(script string) (string, string, int, error) {
+		*seen = append(*seen, script)
+		return inner.Exec().RunCapture(context.Background(), script)
+	}}}
+}
+
+// TestContainerdPreflightNeverPulls: the lease image is a LOCAL build the test
+// delivers into the venue's store, so the preflight reads that store and never
+// resolves the image against a registry, whether the image is present or not.
+func TestContainerdPreflightNeverPulls(t *testing.T) {
+	for _, present := range []bool{true, false} {
+		rules := baseRules()
+		if !present {
+			rules[3].exit = 1
+			rules[3].err = "no such image: localhost/pod-crabbox:check"
+		}
+		var seen []string
+		invokePreflight(t, recordingVenue(rules, &seen), preflightInput())
+		if len(seen) == 0 {
+			t.Fatalf("present=%v: the recorder saw no command, so it proves nothing", present)
+		}
+		for _, script := range seen {
+			if strings.Contains(script, "'pull'") {
+				t.Errorf("present=%v: the preflight issued a registry pull: %s", present, script)
+			}
+		}
+	}
+}
+
+// TestContainerdPreflightMissingImageFails: an absent lease image is a defect in the
+// test's own setup (the local build was not delivered), so it FAILS naming the image;
+// a SKIP would read as an absent external service and hide the gap.
+func TestContainerdPreflightMissingImageFails(t *testing.T) {
+	rules := baseRules()
+	rules[3].exit = 1
+	rules[3].err = "no such image: localhost/pod-crabbox:check"
+	status, msg := invokePreflight(t, scriptedVenue(rules), preflightInput())
+	if status != "fail" {
+		t.Fatalf("status = %q, want fail (%s)", status, msg)
+	}
+	for _, want := range []string{"localhost/pod-crabbox:check", "not in the venue's containerd store", "no such image"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("fail message %q does not name %q", msg, want)
+		}
 	}
 }

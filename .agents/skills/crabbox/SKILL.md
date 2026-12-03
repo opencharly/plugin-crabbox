@@ -47,9 +47,10 @@ defined: -all"*), so the earlier prose that documented `leases` as
 `crabbox status --all` named a command that cannot run.
 
 All methods are read-only with respect to LEASES — none creates, mutates, or
-releases one. `containerd-preflight`'s only write is a `nerdctl pull` of the
-configured lease image, which proves the ref exists in a registry instead of
-trusting a local cache.
+releases one, and `containerd-preflight` writes nothing. A configured lease image is a
+LOCAL build the test delivers into the venue's containerd store, so the preflight only
+inspects that store: it never pulls from a registry (every opencharly test runs on
+locally built images), and an absent image is a FAIL, never a skip.
 
 ## `describe` — the provider's own description
 
@@ -69,14 +70,18 @@ non-zero and the step FAILS — an unknown name is an authoring error, not a ski
 
 A containerd lease needs a CLI that carries the provider, a reachable daemon, the
 kernel's `xt_multiport` match (the CNI portmap hook publishes the lease SSH port),
-and a pullable lease image. When any is absent the preflight returns `skip` with the
-first missing dependency named:
+and, when the step configures one, the lease image already in the venue's containerd
+store. When the CLI, the daemon or `xt_multiport` is absent the preflight returns
+`skip` with the first missing dependency named:
 
 - `the in-venue crabbox CLI (version …) does not list the containerd provider` — the
   venue's `layer-crabbox` predates the source build of `opencharly/crabbox`;
 - `the containerd daemon at <address> (namespace …) is not reachable: …`;
-- `the kernel has no xt_multiport match … (opencharly/layer-containerd#5)`;
-- `the lease image <ref> is not present and cannot be pulled: …`.
+- `the kernel has no xt_multiport match … (opencharly/layer-containerd#5)`.
+
+An absent lease image is a FAIL — `the lease image <ref> is not in the venue's
+containerd store (it is built locally and delivered, never pulled): …` — because it
+is a gap in the test's own setup, not an absent external service.
 
 A provider that IS present but cannot describe itself, or a CLI whose `providers`
 command fails, is a FAIL, not a skip. Never author a bed that runs a lease without

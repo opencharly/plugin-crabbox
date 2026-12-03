@@ -29,8 +29,9 @@ Four method classes, all read-only with respect to leases:
 - **Coordinator HTTP probe** — `health` (`/v1/health`), `ready` (`/v1/ready`),
   issued from the charly host against the resolved coordinator endpoint.
 
-No method creates, mutates, or releases a lease; the preflight's only write is a
-`nerdctl pull` proving the configured lease image exists in a registry.
+No method creates, mutates, or releases a lease, and the preflight writes nothing. A
+configured lease image is a local build the test delivers into the venue's containerd
+store: the preflight inspects that store, never pulls, and an absent image FAILS.
 
 It is not a re-skin of the generic `command:` / `http:` verbs: it adds ENDPOINT
 RESOLUTION (`cc.ResolveEndpoint` turns the in-venue coordinator port into a
@@ -72,7 +73,7 @@ Then author the verb in a plan (scalar sugar shown):
     provider: containerd
     containerd:
       runtime: crun
-      image: ghcr.io/opencharly/pod-crabbox:2026.293.1655
+      image: localhost/pod-crabbox:check   # a local build delivered into the venue's store
 ```
 
 Install the CLI itself with the `crabbox` candy

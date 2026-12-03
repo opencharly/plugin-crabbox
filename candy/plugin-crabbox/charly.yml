@@ -18,14 +18,15 @@ plugin-crabbox:
             not from a transcribed list. `containerd-preflight` is the read-only gate for
             a containerd lease: it runs the real probes in the venue and returns a
             VISIBLE SKIP naming the exact absent dependency (a CLI built before the W2
-            provider work, an unreachable daemon, missing xt_multiport, an unpublished
-            lease image) instead of a mock or a false pass. Coordinator HTTP probe
+            provider work, an unreachable daemon, missing xt_multiport) instead of a mock
+            or a false pass. A configured lease image is a LOCAL build the test delivers
+            into the venue's containerd store: the preflight only inspects that store,
+            never pulls, and an absent image is a FAIL naming it. Coordinator HTTP probe
             methods (health/ready) hit the Node.js/PostgreSQL coordinator's /v1/health and
             /v1/ready endpoints from the charly host against the resolved endpoint
             (cc.ResolveEndpoint + cc.HTTPDo, one authored step works unchanged against a
             pod's published port and a VM's forwarded one). No method creates, mutates,
-            or releases a lease; the preflight's only write is a `nerdctl pull` that
-            proves the lease image exists.
+            or releases a lease, and the preflight writes nothing.
 
             It is NOT a re-skin of the generic `command:`/`http:` verbs: this plugin
             exists for what those structurally cannot do — ENDPOINT RESOLUTION
@@ -55,14 +56,13 @@ plugin-crabbox:
               retry_interval: 5s
               context:
                 - runtime
-            - check: the containerd provider preflight passes, or a visible SKIP names the exact absent dependency (CLI pin, daemon, xt_multiport, lease image)
+            - check: the containerd provider preflight passes, or a visible SKIP names the exact absent dependency (CLI pin, daemon, xt_multiport)
               id: crabbox-containerd-preflight
               crabbox:
                 method: containerd-preflight
                 provider: containerd
                 containerd:
                   runtime: crun
-                  image: ghcr.io/opencharly/pod-crabbox:2026.293.1655
               timeout: 600s
               context:
                 - runtime
