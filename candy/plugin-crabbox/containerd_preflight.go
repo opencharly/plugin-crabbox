@@ -18,7 +18,7 @@ import (
 // checkpoint→fork→restore cycle, and each of those legs depends on a resource that
 // may legitimately be absent: a CLI built before the W2 provider work, a venue
 // with no running containerd, a kernel without `xt_multiport` (so the CNI portmap
-// hook cannot publish the lease port), a lease image no repository has published,
+// hook cannot publish the lease port), a lease image the test has not delivered,
 // and a checkpoint seam that is not merged upstream. R8 is explicit — a boundary
 // that crosses a real service runs against it, and an absent dependency SKIPS
 // VISIBLY rather than being mocked. The check framework's per-step SKIP is the
@@ -26,12 +26,13 @@ import (
 // here is exactly what is missing" is this read-only preflight: it runs the real
 // probes in the venue and returns either a pass or a skip whose message NAMES the
 // absent dependency (the provider, the daemon address, the kernel extension with
-// its issue, the exact image ref).
+// its issue). The lease image is the one dependency that is never skipped (step 5).
 //
-// It creates, mutates and releases NO lease. Its only write is the local image
-// store: when the configured lease image is not yet present, `nerdctl pull`
-// verifies the ref against the real registry instead of guessing from a local
-// cache — a pull, never a lease.
+// It creates, mutates and releases NO lease, and writes nothing: the lease image is
+// a LOCAL build the test delivers into the venue's containerd store, so the preflight
+// only reads that store. It never pulls from a registry — every opencharly test runs
+// on images built locally — and an absent lease image is a FAIL, not a skip: it is a
+// gap in the test's own setup, not an absent external service.
 
 const (
 	defaultContainerdAddress   = "/run/containerd/containerd.sock"
@@ -147,19 +148,13 @@ func invokeContainerdPreflight(ctx context.Context, cc kit.CheckContext, op *spe
 		return skip("the kernel has no xt_multiport match, so the CNI portmap hook cannot publish the lease SSH port (opencharly/layer-containerd#5)")
 	}
 
-	// 5. The lease image must exist in a registry the venue can pull from.
-	// An image already in the local store is enough for the lease to run, so `inspect`
-	// is the fast path; when it is absent, `pull` is the REAL check — the ref is resolved
-	// against the registry the lease will use, not assumed from a tag name.
+	// 5. The lease image must already be in the venue's containerd store, delivered
+	// there from a local build. `inspect` reads that store; nothing is pulled.
 	if image != "" {
-		if _, _, inspectExit, err := exec(shellJoin(nerdctlArgv(address, namespace, "image", "inspect", image))); err != nil {
+		if _, inspectErr, inspectExit, err := exec(shellJoin(nerdctlArgv(address, namespace, "image", "inspect", image))); err != nil {
 			return fail("nerdctl image inspect: %v", err)
 		} else if inspectExit != 0 {
-			if _, pullErr, pullExit, err := exec(shellJoin(nerdctlArgv(address, namespace, "pull", "--quiet", image))); err != nil {
-				return fail("nerdctl pull: %v", err)
-			} else if pullExit != 0 {
-				return skip("the lease image %s is not present and cannot be pulled: %s", image, firstLine(pullErr))
-			}
+			return fail("the lease image %s is not in the venue's containerd store (it is built locally and delivered, never pulled): %s", image, firstLine(inspectErr))
 		}
 	}
 

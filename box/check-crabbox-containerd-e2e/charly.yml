@@ -4,7 +4,10 @@
 # Crabbox CLI inside it; the `crabbox:` verb's read-only `containerd-preflight`
 # method inspects the venue and either passes or returns a VISIBLE SKIP whose
 # message names the exact absent dependency (the CLI pin, the daemon, the kernel's
-# xt_multiport, the lease image).
+# xt_multiport). The lease image is not an external dependency: it is the
+# `pod-crabbox` image built LOCALLY and delivered into the guest's containerd store,
+# so the preflight only inspects that store, never pulls from a registry, and an
+# absent image FAILS naming the ref.
 #
 # The SOURCE-BUILT CLI is resolved: this bed pins
 # `layer-crabbox:v2026.296.1129`, whose `crabbox --version` is the
@@ -16,7 +19,11 @@
 # reports `rootless containerd not running`. The remaining items, in the order the
 # preflight reaches them once the daemon is reachable:
 #
-#   * the lease image — W5 has not published `ghcr.io/opencharly/pod-crabbox:2026.293.1655`;
+#   * the lease image `localhost/pod-crabbox:check` — the local delivery leg (build
+#     `pod-crabbox` through an import, then load it into the guest's containerd
+#     store) is not authored yet: no charly verb delivers a host build into a VM
+#     guest's CONTAINERD store (`charly vm cp-box` loads only into its podman store).
+#     Until it lands, a run that reaches this item FAILS naming the ref;
 #   * `xt_multiport` — where the guest kernel lacks it, the CNI portmap hook cannot
 #     publish the lease port (opencharly/layer-containerd#5);
 #   * the native checkpoint seam — W2 seam 2 is unmerged and has no PR (reached only
@@ -45,7 +52,6 @@ check-crabbox-containerd-e2e-base:
         machine: q35
         firmware: bios
         ssh:
-            port_auto: true
             key_source: generate
         cloud_init:
             timezone: UTC
@@ -57,14 +63,10 @@ check-crabbox-containerd-e2e-base:
             # reboot message on a post-upgrade host (opencharly/layer-containerd#5).
             bootcmd:
                 - "sed -i 's|^#IgnorePkg.*|IgnorePkg = linux linux-headers|' /etc/pacman.conf"
-
 check-crabbox-containerd-e2e-stack:
     local:
         description: >-
-            The in-guest stack this bed proves: containerd configured for the host (crun
-            and krun handlers, the narrow seccomp profile, the packaged units) and the
-            Crabbox CLI. The CLI pin is the released candy until the source build lands;
-            the preflight reports that pin when it cannot see the containerd provider.
+            The in-guest stack this bed proves: containerd configured for the host (crun and krun handlers, the narrow seccomp profile, the packaged units) and the Crabbox CLI. The CLI pin is the released candy until the source build lands; the preflight reports that pin when it cannot see the containerd provider.
         candy:
             - '@github.com/opencharly/layer-containerd/candy/layer-containerd:v2026.295.1933'
             # `nerdctl` is the containerd provider's CLIENT (the transport it runs
@@ -72,19 +74,13 @@ check-crabbox-containerd-e2e-stack:
             # layer installs the daemon and `crictl`, not nerdctl.
             - '@github.com/opencharly/layer-nerdctl/candy/layer-nerdctl:v2026.295.2041'
             - '@github.com/opencharly/layer-crabbox:v2026.296.1129'
-
 check-crabbox-containerd-e2e:
     vm:
         from: check-crabbox-containerd-e2e-base
         disposable: true
         lifecycle: dev
         description: >-
-            The containerd lease's disposable guest: containerd on the declared
-            subscription, the Crabbox CLI in the venue, and the `crabbox:` verb's
-            read-only containerd-preflight naming the exact dependency that still
-            blocks a lease. The mutating lease + checkpoint→fork→restore cycle is
-            gated by that preflight and is not authored until its dependencies exist
-            (source-built CLI, W5 lease image, W2 seam 2, xt_multiport).
+            The containerd lease's disposable guest: containerd on the declared subscription, the Crabbox CLI in the venue, and the `crabbox:` verb's read-only containerd-preflight naming the exact dependency that still blocks a lease. The mutating lease + checkpoint→fork→restore cycle is gated by that preflight and is not authored until its dependencies exist (source-built CLI, the locally built lease image delivered into the guest, W2 seam 2, xt_multiport).
         check-crabbox-containerd-e2e-member:
             local:
                 from: check-crabbox-containerd-e2e-stack
@@ -111,8 +107,8 @@ check-crabbox-containerd-e2e:
               context: [runtime]
               timeout: 600s
               crabbox:
-                  method: containerd-preflight
-                  provider: containerd
-                  containerd:
-                      runtime: crun
-                      image: ghcr.io/opencharly/pod-crabbox:2026.293.1655
+                method: containerd-preflight
+                provider: containerd
+                containerd:
+                    runtime: crun
+                    image: localhost/pod-crabbox:check

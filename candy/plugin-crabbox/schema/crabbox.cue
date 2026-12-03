@@ -21,8 +21,8 @@
 	// events/logs and the containerd-preflight gate) run inside the venue where the
 	// `crabbox` binary is installed; coordinator HTTP probe methods (health/ready) are
 	// issued from the charly HOST against the resolved coordinator endpoint. No method
-	// creates, mutates, or releases a lease: `containerd-preflight` may pull the lease
-	// image into the local image store to prove the ref exists, and nothing else.
+	// creates, mutates, or releases a lease, and `containerd-preflight` writes nothing:
+	// it inspects a locally delivered lease image and never pulls one.
 	method: "version" | "providers" | "describe" | "config" | "doctor" | "health" | "ready" | "leases" | "usage" | "events" | "logs" | "containerd-preflight"
 
 	// port — the coordinator port to probe for health/ready. Default 8080 (the

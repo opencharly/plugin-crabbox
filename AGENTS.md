@@ -19,14 +19,18 @@ Canonical files:
   (single source for `params/cue_types_gen.go`).
 - `candy/plugin-crabbox/containerd_preflight.go` — the read-only
   `containerd-preflight` method: the ONE place that decides "this lease leg cannot
-  run, and here is exactly what is missing" (a SKIP verdict, never a mock).
+  run, and here is exactly what is missing" (a SKIP verdict, never a mock). The lease
+  image is the exception: it is a local build the bed delivers, so an absent image is
+  a FAIL, and the preflight never pulls it from a registry.
 - `.agents/skills/crabbox/SKILL.md` — the owning skill, projected into the
   marketplace as `/charly-check:crabbox`.
 - `box/check-crabbox-containerd-e2e/charly.yml` — the disposable VM bed for a
   containerd lease. Its mutating lease + checkpoint→fork→restore cycle is GATED by
   the preflight and is authored only once its dependencies exist (source-built CLI,
-  W5 lease image, W2 seam 2, `xt_multiport`); until then a run reports the
-  preflight's SKIP and its reason. Never "fix" a run by removing that skip.
+  locally built lease image delivered into the guest, W2 seam 2, `xt_multiport`);
+  until then a run reports the preflight's SKIP for an absent external dependency,
+  or its FAIL for a lease image that was not delivered. Never "fix" a run by
+  removing that skip, and never turn the image FAIL back into a pull or a skip.
 - `charly.yml` — the root project manifest (`discover: candy`).
 - `.github/workflows/tag-on-merge.yml` — CalVer tag + `CHANGELOG/` on merge.
 - `README.md` — user overview only; never agent guidance.

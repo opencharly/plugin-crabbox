@@ -8,6 +8,12 @@
 # Declaring discover: is the whole fix: the candy is scanned, the CUE schema gate
 # applies, and the STOCK `charly box validate` step starts working with no workflow
 # change. This file declares no entities of its own - it only tells charly where to look.
+# The `vm:` deploy substrate. check-crabbox-containerd-e2e is a `vm:` bed, and a
+# project that deploys a `vm:` must compose plugin-deploy-vm, or `deploy add` refuses
+# with "the vm deploy substrate is not available in this project" (the form the
+# umbrella uses for its own VM beds).
+import:
+    - vmdeploy: '@github.com/opencharly/plugin-deploy-vm:v2026.336.2345'
 discover:
     - path: box
       recursive: true
