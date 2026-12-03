@@ -68,7 +68,7 @@ check-crabbox-containerd-e2e-stack:
         description: >-
             The in-guest stack this bed proves: containerd configured for the host (crun and krun handlers, the narrow seccomp profile, the packaged units) and the Crabbox CLI. The CLI pin is the released candy until the source build lands; the preflight reports that pin when it cannot see the containerd provider.
         candy:
-            - '@github.com/opencharly/layer-containerd/candy/layer-containerd:v2026.295.1933'
+            - '@github.com/opencharly/layer-containerd/candy/layer-containerd:v2026.337.0945'
             # `nerdctl` is the containerd provider's CLIENT (the transport it runs
             # leases through and the client the preflight probes with); the containerd
             # layer installs the daemon and `crictl`, not nerdctl.
