@@ -99,7 +99,7 @@ its `crabbox-containerd-config` candy, and install the coordinator with the
   lease: containerd in the guest, the CLI in the venue, and the preflight that
   names the dependency still blocking the mutating cycle.
 - `charly.yml` — the root project manifest (`discover: candy` + `discover: box`).
-- `.github/workflows/tag-on-merge.yml` — CalVer tag + `CHANGELOG/` on merge.
+- `.github/workflows/tag-on-merge.yml` — the CalVer tag at every merge commit.
 
 ## Related
 
