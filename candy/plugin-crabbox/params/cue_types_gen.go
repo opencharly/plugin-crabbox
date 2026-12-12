@@ -72,8 +72,8 @@ type CrabboxInput struct {
 	Containerd map[string]any/* CUE top */ `yaml:"containerd,omitempty" json:"containerd,omitempty"`
 
 	// firecracker — the provider's own configuration keys, passed through as the CLI's
-	// `--firecracker-<key> <value>` flags. Measured from the provider's documented Configuration
-	// section, which shows `firecracker:` carrying at least `binary:`. The block is deliberately OPEN
+	// `--firecracker-<key> <value>` flags. The provider's documented Configuration
+	// section shows `firecracker:` carrying at least `binary:`. The block is deliberately OPEN
 	// because the provider's key set is its own surface: a closed copy here would drift the moment
 	// upstream adds a key (R2).
 	Firecracker map[string]any/* CUE top */ `yaml:"firecracker,omitempty" json:"firecracker,omitempty"`
